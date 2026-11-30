@@ -1,0 +1,12 @@
+{
+  "name": "sinapse",
+  "private": true,
+  "type": "module",
+  "description": "CLI da memória coletiva do grupo (SINAPSE). Instalado pelo instalar.sh da raiz.",
+  "bin": { "sinapse": "sinapse.mjs" },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "@supabase/supabase-js": "2.120.0"
+  }
+}
