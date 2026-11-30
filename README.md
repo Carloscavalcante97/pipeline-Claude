@@ -106,6 +106,15 @@ Quando o Verifier ou o E2E encontram um problema, o relatório volta para o Buil
 
 A primeira correção retoma o mesmo Builder, que já tem o spec e o repositório no contexto. A segunda abre um Builder novo, porque depois de duas tentativas um contexto limpo rende mais. Em seguida o mesmo Verifier confere a correção, sem atacar de novo. São no máximo duas voltas; depois disso o branch volta para você com o último relatório.
 
+### Memória do grupo (SINAPSE)
+
+As lições ficam no SINAPSE, um banco compartilhado pelos membros do grupo, e não em arquivos `.md` do repo. Só o orquestrador fala com ele, pelo CLI `sinapse` que o `instalar.sh` instala; os agentes continuam trocando só arquivos em `.pipeline/`.
+- **No início do run**, o orquestrador abre uma sessão e faz duas buscas com o título e o começo do pedido: as lições deste repo e as do grupo. Elas chegam ao Planner, ao Builder e ao Verifier numeradas como `[S1]`, `[S2]`… Uma lição do repo que se aplica é requisito; uma do grupo vira critério, e não vale se contrariar o repo ou a doc oficial.
+- **No fim**, o Verifier diz se cada lição foi útil, errada ou não se aplicou, e escreve as lições novas do ciclo de correção. `[geral]` vale para qualquer projeto com a mesma stack e vai para o grupo como coletiva. `[repo]` depende deste repositório e fica privada, ligada ao projeto.
+- **Portão de envio.** Antes de gravar, o orquestrador simula o envio e mostra o texto completo do que vai para o grupo. Nada é enviado sem o seu "s". Uma lição coletiva muito parecida com outra que já existe vira enriquecimento dela, sem duplicar. Se o envio falhar, o arquivo fica em `.pipeline/sinapse-pendente/` e o próximo run reenvia.
+- **Privacidade.** Texto coletivo não leva nome de cliente, projeto, pessoa, host, IP, e-mail, id nem dado real. O CLI barra esses padrões e os termos do seu `~/.sinapse/bloqueio.txt` (um por linha).
+- Uma falha do SINAPSE nunca para o run: a pipeline avisa e segue sem lições. Se a sua instalação estiver atrás da `main`, ela avisa no Setup.
+
 ### O que cada estágio pode tocar
 
 O orquestrador compara o hash dos arquivos alterados antes e depois do Verifier e do E2E. O Verifier só pode ter criado arquivos `*.breaker.*`, e o E2E só arquivos de teste. Os hooks no frontmatter bloqueiam na hora; o diff pega o que passar. Uma violação para o run.
@@ -116,27 +125,27 @@ Cada etapa grava tokens e tempo em `.pipeline/usage.csv`, que é arquivado com o
 
 ## Instalação
 
+Precisa de `git`, `gh` logado e Node 22 ou mais novo.
+
 ```bash
 git clone https://github.com/Carloscavalcante97/pipeline-Claude.git
 cd pipeline-Claude
+./instalar.sh
 
-# hooks dos agentes: ficam sempre neste caminho, que o frontmatter referencia
-mkdir -p ~/.claude/hooks/pipeline && cp hooks/*.sh ~/.claude/hooks/pipeline/
-
-# global, vale para todos os projetos da máquina
-cp pipeline.md ~/.claude/commands/
-cp agents/*.md ~/.claude/agents/
-
-# ou só num projeto, versionado junto com o código dele
-mkdir -p ../meu-projeto/.claude/commands ../meu-projeto/.claude/agents
-cp pipeline.md ../meu-projeto/.claude/commands/
-cp agents/*.md ../meu-projeto/.claude/agents/
-
-# se você tinha a versão de oito agentes, remova o que saiu
-rm -f ~/.claude/agents/{coder,tester,simplifier,reviewer}.md ~/.claude/commands/pipeline-v2.md
+# atualizar depois
+git pull --ff-only && ./instalar.sh
 ```
 
-O Claude Code carrega comandos e agentes na inicialização: depois de copiar, reinicie. Hooks de agentes instalados dentro de um projeto só rodam depois que você aceita o diálogo de confiança do workspace; os globais rodam direto.
+O `instalar.sh` é o único jeito de instalar, para todas as máquinas do grupo rodarem a mesma versão. Ele:
+- copia o comando para `~/.claude/commands/`, os agentes para `~/.claude/agents/` e os hooks para `~/.claude/hooks/pipeline/`, e remove as sobras da versão de oito agentes;
+- instala o CLI `sinapse` com as versões fixas do `package-lock.json` e cria o link em `~/.local/bin/sinapse`;
+- cria `~/.sinapse/.env` em branco, se ainda não existir;
+- põe o guia do SINAPSE no `~/.claude/CLAUDE.md`;
+- confere se o instalado é igual ao repo e roda `sinapse --autoteste`; qualquer diferença sai com erro.
+
+Preencha o `~/.sinapse/.env` com a URL, a chave e o seu login, que o grupo passa por mensagem privada. O repo é público: esses valores nunca entram nele. Teste com `sinapse perfil`.
+
+O Claude Code carrega comandos e agentes na inicialização: depois de instalar, reinicie. Não copie a pipeline para dentro de um projeto (`.claude/commands` ou `.claude/agents`): a cópia do projeto vence a global e você passaria a rodar uma versão diferente da do grupo.
 
 O plugin Ponytail no modo global pode ficar ligado. O Builder e o E2E Tester têm uma regra explícita para não reduzir os testes por critério.
 
@@ -309,6 +318,9 @@ Cada critério testado termina com um print da tela, e cada falha gera o seu (`F
 | `verify.md` | Verifier | veredito, ataques, achados, o que corrigir |
 | `commits.md` | Committer | commits feitos, o que ficou de fora, recomendação de PR |
 | `usage.csv` | orquestrador | tokens e tempo de cada etapa |
+| `sinapse.json` | orquestrador | sessão do SINAPSE e as lições `[Sn]` que vieram da busca |
+| `sinapse-publicar.json` | orquestrador | lições novas, feedbacks e correções aprovados para envio |
+| `sinapse-pendente/` | orquestrador | envios aprovados que falharam; o próximo run reenvia (fica fora do arquivamento) |
 | `history/` | orquestrador | um diretório por run e o `LOG.md` com o veredito de cada um |
 
 ## De oito agentes para dois
