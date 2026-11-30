@@ -12,8 +12,16 @@ import { createClient } from '@supabase/supabase-js';
 const DIR = join(homedir(), '.sinapse');
 const SESSAO = join(DIR, 'sessao.json');
 // Os 6 membros têm de gerar o mesmo vetor: mesmo modelo, dtype, pooling e texto.
-const MODELO = 'Supabase/gte-small';
+// Multilíngue porque as lições são em pt-BR; q8 dá o mesmo ranking do fp32
+// (cosseno 0,999 entre os vetores) com 1/4 do download.
+const MODELO = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
 const DTYPE = 'q8';
+// Acima disso, uma coletiva nova vira enriquecimento da existente. Calibrado
+// para este modelo em 2026-11-30 com 10 pares em pt-BR: duplicatas 0,67–0,89,
+// mesmo tema com regra diferente até 0,71, sem relação até 0,54. Errar para
+// cima: duplicar custa menos que engolir uma lição diferente.
+// ponytail: 10 pares; recalibre com as lições reais quando o banco tiver volume.
+const LIMIAR_DUPLICATA = 0.78;
 
 const CATEGORIAS = ['erro', 'solucao', 'padrao', 'decisao', 'armadilha', 'comando_util'];
 const VISIBILIDADES = ['coletiva', 'privada'];
@@ -273,7 +281,7 @@ async function publicar(arquivo, { simular }) {
     const vis = s.visibilidade ?? 'coletiva';
     const embedding = await embed(textoEmbedding(s));
     if (vis === 'coletiva') {
-      const [igual] = ok(await sb.rpc('similares', { consulta: embedding, limiar: 0.9, limite: 1 }), 'similares') ?? [];
+      const [igual] = ok(await sb.rpc('similares', { consulta: embedding, limiar: LIMIAR_DUPLICATA, limite: 1 }), 'similares') ?? [];
       if (igual) {
         if (!simular) {
           ok(
