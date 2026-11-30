@@ -70,7 +70,29 @@ looks like "rate limiting on POST /login, 5 attempts/min per IP, 429 on exceed".
      stop.
    - Write the request verbatim to `.pipeline/request.md`.
    - `echo stage,tokens,tool_uses,ms > .pipeline/usage.csv`.
-5. **Domain skill hint** (`backend-nest`, `frontend-next`, …, or none). It goes
+5. **SINAPSE**, the group's memory. You are the only one who talks to it, and
+   only through the `sinapse` CLI; the agents keep exchanging files in
+   `.pipeline/`. A SINAPSE failure never stops the run: say it in one line and
+   go on without lessons.
+   1. **Version.** Take `clone=` from `~/.sinapse/instalacao`, run
+      `git -C <clone> fetch -q` and, when
+      `git -C <clone> rev-list --count HEAD..origin/main` is above 0, say "Sua
+      pipeline está N commits atrás da main do grupo: rode `git pull --ff-only
+      && ./instalar.sh` no clone." and go on.
+   2. **Pending.** For each `.pipeline/sinapse-pendente/*.json` (an approved
+      send that failed in an earlier run), run `sinapse publicar <file>` and
+      delete the ones that succeed. The CLI marks what it already sent, so a
+      resend never duplicates.
+   3. **Session.** `sinapse sessao abrir --repo "$(git remote get-url origin)"
+      --nome <repo folder> --objetivo "<request title>"` → `{sessao_id, projeto_id}`.
+   4. **Search** with the title plus the first 1000 characters of request.md:
+      - repo: `sinapse buscar "<text>" --projeto <projeto_id> --minhas --limite 5`;
+      - group: `sinapse buscar "<text>" --limite 5`, dropping the ids the repo
+        search returned.
+   5. Save `.pipeline/sinapse.json`: `sessao_id`, `projeto_id` and the lessons
+      numbered S1, S2… (`n`, `id`, `origem: repo|grupo`, `titulo`, `problema`,
+      `solucao`, `confianca`). The Sn → id map lives only in this file.
+6. **Domain skill hint** (`backend-nest`, `frontend-next`, …, or none). It goes
    to the Builder and the Planner.
 
 **Usage log.** After every subagent returns, append one line to
@@ -79,9 +101,21 @@ looks like "rate limiting on POST /login, 5 attempts/min per IP, 429 on exceed".
 cumulative usage, so log the difference from its previous line.
 
 **Shared context.** Every Builder and Verifier prompt starts with the full
-contents of `.pipeline/spec.md`. When `.claude/licoes.md` exists, its contents
-follow under `## Lessons from earlier runs in this repo`. The variable part
-(domain hint, mode, report) comes after them.
+contents of `.pipeline/spec.md`, followed by the lessons in
+`.pipeline/sinapse.json`, each item at most ~300 characters (an empty section
+is left out):
+
+```
+## Lessons from this repo (SINAPSE)
+- [S1] <titulo>. Problema: <problema>. Regra: <solucao>.
+
+## Lessons from the group (SINAPSE)
+Lições de outros membros e repositórios. Valem só quando se aplicam a esta stack e a esta mudança; em conflito, o código deste repo e a doc oficial vencem.
+- [S2] <titulo>. Problema: <problema>. Regra: <solucao>. (confiança <0.00>)
+```
+
+The Planner gets the same block after the request. The variable part (domain
+hint, mode, report) comes after them.
 
 **Budget.** 450k tokens for a run without the Planner, 800k with it. When the
 total in usage.csv passes the budget, stop before the next stage and ask the
@@ -112,7 +146,8 @@ Write the answers to `.pipeline/triage.md`, then:
 Tell the user the triage result in one line and continue.
 
 ## Stage 0: Planner (only when triage says so)
-Invoke `planner` with the request, the domain hint and this instruction: "Keep
+Invoke `planner` with the request, the SINAPSE lessons block (see **Shared
+context**), the domain hint and this instruction: "Keep
 the spec at most 80 lines: Goal, Files, Acceptance criteria, Edge cases,
 Security, Out of scope, Open Questions. No prose, no code."
 
@@ -219,17 +254,38 @@ Gates match statuses **exactly**; an unknown status never passes.
 ## Finish
 1. **Summary.** One line per stage (status, attacks held or broke, whether E2E
    ran, verdict), plus total tokens and time from usage.csv.
-2. **Lessons (SHIP after the fix loop only).** Append the lines of verify.md
-   `## Lessons` to `.claude/licoes.md`. Create the file when it's missing, with
-   `# Lições da pipeline` and the line `Regras que este repositório aprendeu com
-   o Verifier. O Planner, o Builder e o Verifier leem antes de cada execução.`
-   Past 40 lessons, resume the Verifier once to merge the closest ones. This is
-   how the next run avoids the fix iteration this one paid for.
+2. **SINAPSE**, when verify.md has `## Lessons` or `## SINAPSE`. This is how
+   the next run, here or in another member's repo, avoids the fix iteration
+   this one paid for.
+   1. Build `.pipeline/sinapse-publicar.json` as
+      `{"sinapses": [], "feedbacks": [], "enriquecimentos": []}`:
+      - Each new lesson becomes a sinapse: `categoria: armadilha`,
+        `resultado: funcionou`, `titulo` (the rule, at most 80 characters),
+        `problema`, `solucao` (the rule), `tags`, `contexto` (the stack and the
+        kind of change, no names), `sessao_id` and `projeto_id` from
+        sinapse.json. `[geral]` → `visibilidade: coletiva` with
+        `arquivos_envolvidos: []`; `[repo]` → `privada` with the real paths.
+      - An Sn marked `útil` → feedback
+        `{sinapse_id, foi_util: true, comentario: <reason>, sessao_id}`.
+        `errada` → feedback `foi_util: false` plus an enrichment
+        `{sinapse_id, tipo: "correcao", conteudo: <reason>}`. `não se aplica`
+        → nothing.
+   2. Rewrite generically, or move to `privada`, any collective text with a
+      client, project, person, host, IP, e-mail, id or real value. The CLI
+      blocks these too, but it's the second line of defense, not the first.
+   3. Run `sinapse publicar .pipeline/sinapse-publicar.json --simular` and show
+      the human a table `# | visibilidade | título | nova ou enriquece` plus the
+      feedbacks, with the full text of what goes to the group. Ask "Enviar para
+      o SINAPSE? (s/n)". Only on **s**, run it without `--simular`.
+   4. If the send fails, move the file to
+      `.pipeline/sinapse-pendente/<YYYY-MM-DD-HHMM>.json`; the next Setup resends
+      it. A lesson must not be lost.
+
+   A similar collective lesson becomes an enrichment of the existing one
+   instead of a duplicate, so nothing here merges lessons by hand.
 3. **Commit gate (SHIP only).** Ask "Commitar seguindo o gitflow? (s/n)". On
    **s**, invoke `committer` with `model: "haiku"` and, when Setup counted
-   them, `Branch points: <N>/8` (when step 2 wrote lessons, also tell it that
-   `.claude/licoes.md` goes in its own commit, `docs(pipeline): lições da
-   execução`). Then read `.pipeline/commits.md`:
+   them, `Branch points: <N>/8`. Then read `.pipeline/commits.md`:
    - `needs author name` → ask "Qual o seu nome para identificar os commits
      feitos pela conta AtomStudioFerramentas?" and invoke the committer again
      with `Author name: <nome>`.
@@ -248,10 +304,17 @@ Gates match statuses **exactly**; an unknown status never passes.
 6. Never merge. Never commit or push without the explicit **s**.
 
 ## Archiving
+Every exit closes the SINAPSE session first, with the Summary line as the
+resumo: `sinapse sessao fechar <sessao_id> --resultado <r> --resumo "<line>"`.
+`<r>` is `sucesso` after SHIP, `parcial` when the human stops the run, and
+`falha` on a stage failure, a `blocked` status or 2 iterations without SHIP.
+In **Leftovers**, a `sinapse.json` left behind closes as `parcial`.
+
 Move whichever of these exist into
 `.pipeline/history/<YYYY-MM-DD-HHMM>-<slug>/`: request.md, triage.md, spec.md,
 build.md, e2e-test-results.md, verify.md, commits.md, pr-body.md, baseline.txt,
-scope-*.txt, usage.csv, maestro/, review/.
+scope-*.txt, usage.csv, sinapse.json, sinapse-publicar.json, maestro/,
+review/. `sinapse-pendente/` stays where it is.
 
 Then append one row to `.pipeline/history/LOG.md`, creating the header if the
 file is missing:

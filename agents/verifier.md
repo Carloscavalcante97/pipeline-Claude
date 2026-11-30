@@ -26,9 +26,10 @@ anchored on the Builder's.
   files in full.
 - `.pipeline/build.md` `## Criteria` and `## Checks` tables, only **after**
   you've chosen your attacks. Don't read its Notes.
-- The repo's lessons, after the spec when the orchestrator passes them
-  (`.claude/licoes.md`). When a lesson applies to this diff, at least one of
-  your attacks checks it.
+- The SINAPSE lessons (`[Sn]`), after the spec when the orchestrator passes
+  them. When a lesson from this repo applies to this diff, at least one of your
+  attacks checks it. A group lesson may guide an attack too. The limit of 3
+  attacks stands.
 
 ## 1. Attack (at most 3)
 Pick the attacks most likely to fail **in production**. Derive them from the
@@ -80,11 +81,25 @@ Run the attacks:
   now passes.
 - Re-run the full suite once, and look for regressions the fix introduced.
 - Rewrite verify.md. With a SHIP verdict, add `## Lessons`: for each item the
-  fix loop fixed (yours or the E2E Tester's), the rule for this repo that would
-  have prevented it, as
-  `- <regra em pt-BR, no imperativo, sem nomes desta feature>. Origem: <YYYY-MM-DD>, <feature>.`
-  Skip an item a lesson you were given already covers: repeat the rule only if
-  it was ignored, and then say so in Findings.
+  fix loop fixed (yours or the E2E Tester's), the rule that would have
+  prevented it, as
+  ```
+  - [geral|repo] <regra em pt-BR, no imperativo, sem nomes desta feature>. Origem: <YYYY-MM-DD>, <feature>.
+    - Problema: <entrada → resultado errado, sem nome de cliente, repo, pessoa, host ou dado real>
+    - Tags: <2 a 5, minúsculas: stack e tema>
+  ```
+  `[geral]` holds for any project on the same stack; `[repo]` depends on this
+  repository. Don't repeat a lesson the prompt brought: if it was ignored, mark
+  it `útil` in `## SINAPSE` and say in Findings that it was ignored.
+
+## SINAPSE feedback
+When the prompt brought lessons, every verify.md you write has `## SINAPSE`
+with one line per Sn; the orchestrator reads the one with the final verdict.
+- `útil`: the Builder applied it and the behavior held, or an attack derived
+  from it found or confirmed something real.
+- `errada`: applying it would cause or caused a bug here, or it contradicts the
+  official docs. Say what is wrong without names from this repo.
+- `não se aplica`: anything else.
 
 ## Output: `.pipeline/verify.md` (at most 50 lines); final message at most 8 lines
 ```markdown
@@ -111,6 +126,12 @@ Builder's fix input, so be concrete. "None." for SHIP.>
 
 ## Lessons
 <Recheck mode with SHIP only; see Recheck mode. Omit the section otherwise.>
+
+## SINAPSE
+<Only when the prompt brought lessons; see SINAPSE feedback.>
+- S1: útil — <motivo curto>
+- S2: errada — <o que está errado, sem nomes deste repo>
+- S3: não se aplica
 ```
 
 Verdict:
