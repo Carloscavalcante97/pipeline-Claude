@@ -38,6 +38,7 @@ const USO = `uso:
   sinapse enriquecer <id> complemento|variacao|correcao|exemplo|alerta "<texto>"
   sinapse desativar <id>
   sinapse perfil [--nome "<nome de exibição>"]
+  sinapse painel
   sinapse --autoteste`;
 
 class Falha extends Error {}
@@ -388,6 +389,34 @@ async function desativar(id) {
   console.log(`desativada ${id}`);
 }
 
+/** Tudo o que o login enxerga, para a tela SINAPSE do jfy: os membros e as sinapses ativas, com o autor e os enriquecimentos. */
+async function painel() {
+  const { sb, uid } = await conectar();
+  // ponytail: o supabase devolve até 1000 linhas por consulta; pagine quando o banco passar disso
+  const [perfis, sinapses, extras] = await Promise.all([
+    sb.from('perfis').select('id, nome_exibicao, tipo, ativo'),
+    sb
+      .from('sinapses')
+      .select('id, dono_id, visibilidade, categoria, titulo, contexto, problema, solucao, resultado, tags, confianca, vezes_recuperado, vezes_util, criado_em')
+      .eq('ativo', true)
+      .order('criado_em', { ascending: false }),
+    sb.from('enriquecimentos').select('sinapse_id, autor_id, tipo, conteudo, criado_em').order('criado_em'),
+  ]);
+  const nome = Object.fromEntries(ok(perfis, 'perfis').map((p) => [p.id, p.nome_exibicao]));
+  const porSinapse = Object.groupBy(ok(extras, 'enriquecimentos'), (e) => e.sinapse_id);
+  console.log(
+    JSON.stringify({
+      membros: perfis.data.map((p) => ({ nome: p.nome_exibicao, tipo: p.tipo, ativo: p.ativo, eu: p.id === uid })),
+      sinapses: ok(sinapses, 'sinapses').map(({ dono_id, ...s }) => ({
+        ...s,
+        autor: nome[dono_id] ?? '?',
+        minha: dono_id === uid,
+        enriquecimentos: (porSinapse[s.id] ?? []).map(({ sinapse_id, autor_id, ...e }) => ({ ...e, autor: nome[autor_id] ?? '?' })),
+      })),
+    }),
+  );
+}
+
 async function perfil({ nome }) {
   const { sb, uid } = await conectar();
   if (nome) ok(await sb.from('perfis').update({ nome_exibicao: nome }).eq('id', uid), 'atualizar perfil');
@@ -468,6 +497,7 @@ async function main() {
   if (cmd === 'enriquecer') return enriquecer(a, b, c);
   if (cmd === 'desativar') return desativar(a);
   if (cmd === 'perfil') return perfil(o);
+  if (cmd === 'painel') return painel();
   falhar(USO);
 }
 
