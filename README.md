@@ -64,7 +64,7 @@ Implementa a feature com os testes primeiro, num contexto só:
 5. Roda typecheck, lint, a suíte completa e o build.
 6. Roda os testes novos três vezes seguidas para pegar instabilidade.
 
-Ele também valida a entrada do cliente na fronteira, para que entrada nenhuma vire 500. Por fim deixa em `.pipeline/build.md` a tabela de critério por teste, os checks e um mapa curto do que mudou e de como subir o app.
+Ele também valida a entrada do cliente na fronteira, para que entrada nenhuma vire 500, e em `bugfix/*` confere call sites irmãos e consumidores afetados. Por fim deixa em `.pipeline/build.md` a tabela de critério por teste, os checks e um mapa curto do que mudou e de como subir o app. Quando a triagem passa 6/6 (Planner pulado), o Builder roda em **Sonnet** para economizar cota no Claude Max; quando o Planner rodou ou na segunda volta de correção, roda em **Opus**.
 
 ### E2E Tester (só quando a mudança tem tela)
 
@@ -78,7 +78,7 @@ Não escreveu o código e não o conserta. Com contexto limpo, escolhe até trê
 - **Dependência falhando:** banco travado, timeout.
 - **Autorização:** o recurso de outro usuário.
 
-Os ataques rodam contra a API de verdade. Um ataque que passa é apagado; um que falha vira teste `*.breaker.*` e entra no relatório. Depois o Verifier confere se cada critério tem um teste real, roda a suíte completa e lê o diff procurando erros de correção, sem comentar estilo. O veredito é SHIP, NEEDS WORK ou BLOCK, em `.pipeline/verify.md`.
+Os ataques rodam contra a API de verdade (ataques de autorização sempre incluem um controle legítimo para evitar falso positivo de bloqueio geral). Um ataque que passa é apagado; um que falha vira teste `*.breaker.*` e entra no relatório. Antes de revisar segurança, o Verifier roda o script determinístico `hooks/security-diff-scan.sh` (0 tokens) só sobre os arquivos do diff e carrega a skill `security-review` quando houver hits ou fronteira de confiança. Depois confere se cada critério tem um teste real, roda a suíte completa e lê o diff procurando erros de correção, sem comentar estilo. O veredito é SHIP, NEEDS WORK ou BLOCK, em `.pipeline/verify.md`.
 
 ### Committer
 
