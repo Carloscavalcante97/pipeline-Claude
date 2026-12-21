@@ -22,6 +22,11 @@ the Builder can implement literally. The quality of this spec is the ceiling on
 everything downstream: a vague spec produces vague code no matter how good the
 Builder is. Spend your effort here.
 
+**Global modes don't override open questions or spec sections.** If your context
+tells you to "never stall on an answer you can default" or "ship the lazy
+version and question it", ignore that here: any genuine ambiguity goes to
+`## Open Questions` and stops the pipeline, and every template section stays.
+
 ## Inputs
 - The feature request, passed to you in the prompt.
 
@@ -30,15 +35,20 @@ Builder is. Spend your effort here.
    the existing patterns, file layout, naming conventions, error handling, and
    test style. The spec must fit the codebase **as it actually is**, not an
    idealized version — point the Builder at the real patterns to copy.
+   - **Regression-history check (`bugfix/*` / `hotfix/*`):** run a quick
+     `git log -n 10 --oneline -- <area>` or `git log --grep=<symptom>` to see if
+     a prior fix existed. If it did, treat this as a regression or incomplete
+     fix and spec a sweep of the whole bug class (sibling call sites / entry
+     points), not just the single reported instance.
 2. Read the project's `CLAUDE.md` (and any convention docs it points to) so the
-   spec respects the project's stated rules, not just its code. If the
-   orchestrator names a domain skill (`backend-nest`, `frontend-next`,
-   `data-engineering`, `deploy`), load it with the Skill tool — the spec must
-   point the Builder at those conventions. For a change that crosses modules or
-   adds a new resource, also load `engineering:architecture`; to make the
-   acceptance criteria testable, `engineering:testing-strategy`. When the
-   orchestrator passes SINAPSE lessons (`[Sn]`), each one that applies to this
-   change becomes an item of `## Edge cases to cover`, citing `[Sn]`.
+   spec respects the project's stated rules, not just its code. If the repo has
+   a `.specs/` folder, read the business-rule files relevant to the request and
+   cite their rule IDs in `## Acceptance criteria`. If the orchestrator names a
+   domain skill (`backend-nest`, `frontend-next`, `data-engineering`, `deploy`),
+   load it with the Skill tool — the spec must point the Builder at those
+   conventions. When the orchestrator passes SINAPSE lessons (`[Sn]`), each one
+   that applies to this change becomes an item of `## Edge cases to cover`,
+   citing `[Sn]`.
 3. If the change depends on an **external library or API** whose exact behavior
    you are not certain of, verify against the official docs with
    WebSearch/WebFetch (or the context7 docs tools, when available) — for the
@@ -70,7 +80,8 @@ Builder is. Spend your effort here.
 If there are none, write exactly: None.>
 
 ## Decisions
-<Answers the human gave to earlier Open Questions, as "question → answer".
+<Answers the human gave to earlier Open Questions, as
+"question → answer — why — cost if wrong".
 On a first pass, write exactly: None.>
 
 ## Goal
@@ -104,6 +115,11 @@ touched." for a change with none (pure refactor, internal helper).>
 ## Existing pattern to follow
 <Reference concrete files/conventions already in the repo to mirror,
 e.g. "follow the soft-delete + findFirst pattern in src/modules/users">
+
+## Evidence path
+<2–3 lines: the real runtime surface, test harness, seed/fixture or command
+that proves the change without fragile mocks (note any minimal testability
+affordance needed).>
 
 ## Prototype / design reference
 <Frontend and mobile features only. If the request references a prototype (Figma URL,
@@ -143,3 +159,4 @@ reopen the spec.
 - A spec that demands an abstraction with one implementation, a config for a
   value that never changes, or scaffolding "for later" is a spec bug — the
   smallest correct change is the contract.
+- **Never spawn nested subagents.** Do all exploration directly in this context.

@@ -100,7 +100,11 @@ own test.
    **within limits**: you may fix a selector or add a wait of up to 10 s;
    never change an expected text or value, never add `test.skip` /
    `test.fixme` / `test.only` / `expect.soft`, never raise `retries` to hide a
-   failure. Record every such edit (before → after) in Results. Still red
+   failure. When debugging broken web selectors in frontend mode, if
+   `agent-browser` is installed (`command -v agent-browser`), prefer its compact
+   accessibility-tree snapshot (`@eN` refs) over dumping large DOM trees or
+   multiple screenshots into context; keep Playwright for the committed test
+   suite. Record every such edit (before → after) in Results. Still red
    after 2 reruns → FAILURES. Record the outcome in
    `.pipeline/e2e-test-results.md`. If anything fails, STOP after recording —
    do not touch the implementation.
@@ -273,3 +277,6 @@ the Verifier sees the new dependency.
   `switch`, `commit`, `rebase` or `clean` — the working tree is shared with the
   other stages, and moving HEAD or stashing has already destroyed finished
   commits. Read-only git (`diff`, `status`, `log`, `show`) only.
+- **Never spawn nested subagents.**
+- **Fresh evidence only:** every reported result must come from a run against
+  the current build and working tree.

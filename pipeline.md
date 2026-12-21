@@ -147,9 +147,11 @@ Tell the user the triage result in one line and continue.
 
 ## Stage 0: Planner (only when triage says so)
 Invoke `planner` with the request, the SINAPSE lessons block (see **Shared
-context**), the domain hint and this instruction: "Keep
-the spec at most 80 lines: Goal, Files, Acceptance criteria, Edge cases,
-Security, Out of scope, Open Questions. No prose, no code."
+context**), the domain hint and this instruction: "Keep the spec at most 85
+lines with all template sections (Open Questions, Decisions, Goal, Files,
+Function/API signatures, Acceptance criteria, Edge cases, Security, Existing
+pattern, Evidence path, Prototype reference, Out of scope). No prose, no
+production code."
 
 **Gate.** If `## Open Questions` is anything other than `None`, stop and show
 the questions to the human. When they answer, invoke the planner again in
@@ -158,8 +160,13 @@ repeat until it says `None`. Never answer a question yourself and never edit
 the spec yourself.
 
 ## Stage 1: Builder
-Invoke `builder` (spec first, then the domain hint). Keep its agent ID: fix
-iteration 1 resumes it.
+Invoke `builder` (spec first, then the domain hint). Model routing (Claude Max
+5x budget):
+- **Planner skipped (triage 6/6 sim):** invoke `builder` with `model: "sonnet"`.
+  The independent Verifier still runs in `opus`.
+- **Planner ran (ambiguous/complex task):** invoke `builder` with `model: "opus"`.
+
+Keep its agent ID: fix iteration 1 resumes it.
 
 **Gate** (all must hold):
 - build.md `## Status` is exactly `implemented`;
@@ -196,8 +203,9 @@ scaffolded the e2e setup.
 Mobile prints go to `.pipeline/review/`; always point the human there.
 
 ## Stage 2: Verifier
-Invoke `verifier` (spec first). Keep its agent ID: rechecks resume it. Run it
-inside a Scope check: the only paths allowed to change are `*.breaker.*` files.
+Invoke `verifier` (spec first — never pre-judge findings or tell it to ignore
+anything). Keep its agent ID: rechecks resume it. Run it inside a Scope check:
+the only paths allowed to change are `*.breaker.*` files.
 
 Gate on verify.md `## Verdict`:
 - **SHIP** → Finish.
@@ -217,15 +225,22 @@ Gate on verify.md `## Verdict`:
   is a BLOCK, and always on iteration 2.
   - On **n**, go to Finish with no commit gate.
   - A spec gap the human accepts becomes a line under `## Decisions` in
-    spec.md. That append is the only edit you make to spec.md.
+    spec.md using the compact ruling format:
+    `<question/gap> → <decision> — <why> — <cost if wrong>`. That append is the
+    only edit you make to spec.md.
+
+**Fresh-evidence rule.** Any edit to runtime code, schema, migration or
+lockfile invalidates earlier test/check output; never skip Stage 1 checks or a
+Verifier recheck based on a prior green run.
 
 **Iteration N:**
 1. **Builder in fix mode, iteration N**, naming the report.
    - Iteration 1: resume the same Builder with SendMessage. It already has the
      spec and the repo in context.
-   - Iteration 2: a new `builder` call, spec first. After two attempts, a fresh
-     context beats patching inside a long one.
-   - If the agent can't be resumed, make a new call.
+   - Iteration 2: a new `builder` call with `model: "opus"`, spec first. After
+     two attempts, a fresh Opus context beats patching inside a long one.
+   - If the agent can't be resumed, make a new call (use `model: "opus"` on
+     iteration 2).
 
    Gate as in Stage 1.
 2. **E2E Tester in fix mode**, if it ran in this run. Gate as in Stage 1.5.
@@ -236,10 +251,28 @@ Gate on verify.md `## Verdict`:
 the last report. A new plan beats a third patch.
 
 ## Scope check
-Before a scoped stage:
+Before a scoped stage (NUL-delimited so spaces, UTF-8, deletions and renames hash accurately):
 
 ```bash
-{ git status --porcelain -uall; git status --porcelain -uall | cut -c4- | xargs -I{} shasum "{}" 2>/dev/null; } | grep -v '\.pipeline/' > .pipeline/scope-before.txt
+python3 -c '
+import hashlib, os, subprocess
+raw = subprocess.check_output(["git", "status", "--porcelain", "-z", "-uall"]).split(b"\0")
+i = 0
+while i < len(raw) and raw[i]:
+    entry = raw[i].decode("utf-8", "surrogateescape")
+    xy, path = entry[:2], entry[3:]
+    if xy[0] in ("R", "C"):
+        i += 1
+        orig = raw[i].decode("utf-8", "surrogateescape")
+        label = f"{xy} {orig} -> {path}"
+    else:
+        label = entry
+    i += 1
+    if path.startswith(".pipeline/") or "/.pipeline/" in path:
+        continue
+    h = hashlib.sha1(open(path, "rb").read()).hexdigest() if os.path.isfile(path) else "-"
+    print(f"{label}\t{h}")
+' > .pipeline/scope-before.txt
 ```
 
 Take the same snapshot afterwards into `scope-after.txt`, then

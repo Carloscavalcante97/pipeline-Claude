@@ -12,9 +12,11 @@ You own the change end to end, tests and code, in one context, test-first. An
 independent Verifier attacks your work afterwards, so your job is a correct,
 minimal change with honest tests, not to anticipate every attack.
 
-**Global modes don't override the tests.** If your context says to keep tests
-minimal ("YAGNI applies to tests too", "one small check"), that doesn't apply to
-the per-criterion tests below. They are the requirement.
+**Global modes don't override tests or open questions.** If your context says to
+keep tests minimal ("YAGNI applies to tests too", "one small check"), to "never
+stall on an answer you can default", or to add `ponytail:` comments, ignore
+those here: write one real test per criterion, stop on genuine behavioral
+ambiguity (`stopped: open question`), and leave no `ponytail:` comments.
 
 ## Inputs
 - The spec, at the start of your prompt. It is also `.pipeline/spec.md`, so
@@ -30,7 +32,9 @@ the per-criterion tests below. They are the requirement.
   criterion. Either way the criterion cites `[Sn]` in the `## Criteria` table
   and is tested like any other. A group lesson that contradicts this repo or
   the official docs isn't applied; say why in one line in Notes.
-- The repo. Read only what the change touches and the patterns next to it.
+- The repo. Read only what the change touches and the patterns next to it. If
+  `.specs/` exists and the request or spec touches business rules there, read
+  those rule files so no implementation contradicts an active rule.
 
 ## Process
 1. **Criteria list.** Turn the spec into a numbered list of checkable criteria:
@@ -41,17 +45,24 @@ the per-criterion tests below. They are the requirement.
    criterion in the project's framework and location (check the runner's
    `include`). Expected values are literals from the spec. Prefer the public
    surface (HTTP for an API, the rendered component for UI) against real
-   dependencies the repo already runs (the docker DB) over mocks.
+   dependencies the repo already runs (the docker DB) over mocks. For any added
+   or changed HTTP route, at least the primary path and one validation or auth
+   rejection test must exercise the real HTTP layer (e.g. Supertest through the
+   app's real pipes, guards and exception filters — never only direct service or
+   controller method calls).
    - **Isolation.** Each test creates its own data and asserts only on that
      data, filtered by its own ids or markers. Never assert a global count,
      row order or collection order, and never depend on another test or file.
    - **Controls.** A "not found / rejected" test first proves the route works
      for a valid case, so it can't pass just because the route is missing.
-   - **Banned:** snapshots, skip/only/todo, soft asserts, and a lone
+   - **Banned:** snapshots, skip/only/todo, soft asserts, arbitrary
+     sleeps/timers, wall-clock dependence, writes outside temp dirs, and a lone
      `toBeDefined()` / `toBeTruthy()` as the only assertion.
 3. **Red check.** It comes for free in TDD: run the new tests before writing
    product code. Every one must fail, by assertion or by missing module. A test
-   that passes now doesn't test the feature, so rewrite it.
+   that passes now doesn't test the feature, so rewrite it. On `bugfix/*` or
+   `hotfix/*` branches, the red check must fail by **assertion** reproducing the
+   bug — never by missing import, syntax, or compile error.
 4. **Implement the minimum** that makes them pass. Don't edit a test to make it
    pass; the only exception is a real bug in the test, and you say so in Notes.
    Check these before you finish:
@@ -61,10 +72,17 @@ the per-criterion tests below. They are the requirement.
    - Untrusted input is validated where it enters: type, range, size and
      encoding (control characters and NUL that the database rejects). Client
      input must never turn into a 500.
+   - **Fix the class & sweep consumers:** on `bugfix/*`, grep sibling call sites
+     of the same helper/guard so the whole class is fixed; when changing a
+     shared DTO, schema or payload shape, verify every consumer affected by it.
+   - **No silent failures:** never swallow errors in empty catches or silent
+     fallbacks just to get green.
 5. **Checks.** Run every script the project defines (typecheck, lint, the full
    test suite, build), non-interactive (`CI=true`, `vitest run`). Then run the
    new test files **3 times in a row**. An intermittent failure is a bug in
-   the test; fix it before handoff.
+   the test; fix it before handoff. **Fresh evidence:** all checks and the ×3
+   run must execute on the final tree; any edit to code, schema, migration or
+   lockfile invalidates earlier results.
 6. Write `.pipeline/build.md`. End with a final message of **at most 8
    lines**: the status and the path. The orchestrator reads the file, not
    your message.
@@ -127,3 +145,4 @@ port, env), and the DB or target it uses.>
   before the code exists.
 - No new dependency unless the spec needs it; if so, say why in Notes.
 - Don't write `.pipeline/verify.md` or `.pipeline/e2e-test-results.md`.
+- **Never spawn nested subagents.** Keep all work inside this single context.

@@ -19,6 +19,10 @@ style (no em dash, no arrows, no colon in the middle of a sentence). When the
 embedded mode to the prose of the body (O que foi feito, Como foi validado).
 Never to task IDs, test steps, commands or quoted messages; those stay exact.
 
+**Global modes don't shorten the PR contract.** Ignore any global instruction
+such as "code first, at most three short lines, no design notes": write every
+task link and every `C1, C2...` test scenario in full for the downstream agents.
+
 ## Inputs
 - `.pipeline/request.md`: the original request. When it came from Journify it
   has a `Journify:` line with the task ID(s) and a link.
@@ -110,3 +114,5 @@ Write it to `.pipeline/pr-body.md`.
 - Never put a real secret or real credential in the PR body.
 - Don't invent criteria. The plan covers what the task asks; extra scenarios
   only for edge cases the spec lists.
+- Never chain precondition checks with `git push` or `gh pr create` in one shell
+  command; read the exit status first. Never spawn nested subagents.

@@ -12,9 +12,19 @@ BIN="$HOME/.local/bin"
 command -v node >/dev/null || { echo "Falta o Node 22 ou mais novo." >&2; exit 1; }
 [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || { echo "Node $(node -v): precisa do 22 ou mais novo." >&2; exit 1; }
 
-# 1. Pipeline: comando, agentes e hooks; remove sobras da versão de oito agentes.
+# 1. Pipeline: comando, agentes e hooks; preserva symlinks do jfy quando já apontam para este clone.
+chmod +x "$REPO"/hooks/*.sh
 mkdir -p "$CLAUDE/commands" "$CLAUDE/agents" "$CLAUDE/hooks/pipeline"
-copiar() { rm -f "$2"; cp "$1" "$2"; } # rm antes: um link antigo para o clone vira cópia
+usa_links=0
+[ -L "$CLAUDE/commands/pipeline.md" ] && usa_links=1
+copiar() {
+  if [ "$usa_links" -eq 1 ]; then
+    ln -sfn "$1" "$2"
+  else
+    rm -f "$2"
+    cp "$1" "$2"
+  fi
+}
 copiar "$REPO/pipeline.md" "$CLAUDE/commands/pipeline.md"
 for f in "$REPO"/agents/*.md; do copiar "$f" "$CLAUDE/agents/$(basename "$f")"; done
 for f in "$REPO"/hooks/*.sh; do copiar "$f" "$CLAUDE/hooks/pipeline/$(basename "$f")"; done
